@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pabon Lasso</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:Arial,sans-serif;background:#f9f9f9;color:#222;padding:16px}
+  h2{font-size:18px;font-weight:600;text-align:center;margin-bottom:4px}
+  .subtitle{font-size:13px;color:#666;text-align:center;margin-bottom:14px}
+  .controls{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+  @media(max-width:600px){.controls{grid-template-columns:1fr}}
+  .ctrl-card{background:#fff;border:1px solid #ddd;border-radius:8px;padding:12px}
+  .ctrl-card label{font-size:12px;color:#555;display:block;margin-bottom:6px;font-weight:600}
+  textarea{width:100%;font-size:12px;font-family:monospace;border:1px solid #ccc;border-radius:6px;padding:8px;background:#fafafa;color:#222;resize:vertical;min-height:90px}
+  textarea:focus{outline:none;border-color:#2980b9}
+  .btn-row{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center}
+  button{font-size:13px;padding:7px 14px;border:1px solid #bbb;border-radius:8px;background:#fff;color:#222;cursor:pointer;transition:background .15s}
+  button:hover{background:#eef5ff;border-color:#2980b9}
+  .lang-toggle{display:flex;gap:0;border:1px solid #bbb;border-radius:8px;overflow:hidden;margin-left:auto}
+  .lang-toggle button{border:none;border-radius:0;padding:7px 16px;font-weight:600;background:#fff}
+  .lang-toggle button.active{background:#2980b9;color:#fff}
+  .stats-row{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+  .stat{background:#fff;border:1px solid #ddd;border-radius:8px;padding:10px 14px;flex:1;min-width:90px;text-align:center}
+  .stat .val{font-size:20px;font-weight:600;color:#222}
+  .stat .lbl{font-size:11px;color:#777;margin-top:2px;line-height:1.4}
+  #chart-wrap{position:relative;width:100%;height:620px}
+  canvas{border:1px solid #ddd;border-radius:8px;background:#fff}
+  .legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px;font-size:12px;color:#555}
+  .legend span{display:flex;align-items:center;gap:5px}
+  .leg-dot{width:11px;height:11px;border-radius:50%;display:inline-block;flex-shrink:0}
+  .error{color:#c0392b;font-size:12px;margin-top:5px;font-weight:600}
+  .zone-desc{font-size:11px;color:#777;margin-top:8px;text-align:center;line-height:1.6}
+  .formula-box{background:#f0f4ff;border:1px solid #c5d5f0;border-radius:6px;padding:8px 10px;margin-top:8px;font-size:11px;color:#2c4a8a;line-height:1.8}
+  .instructions{font-size:12px;color:#555;line-height:1.8}
+</style>
+</head>
+<body>
+
+<div class="btn-row" style="margin-bottom:10px;justify-content:flex-end">
+  <div class="lang-toggle">
+    <button id="btnEl" class="active" onclick="setLang('el')">ΕΛ</button>
+    <button id="btnEn" onclick="setLang('en')">EN</button>
+  </div>
+</div>
+
+<h2 id="ttl"></h2>
+<p class="subtitle" id="sub"></p>
+
+<div class="controls">
+  <div class="ctrl-card">
+    <label id="lbl_input"></label>
+    <small id="lbl_fmt" style="color:#888;font-size:11px;display:block;margin-bottom:6px"></small>
+    <textarea id="dataInput" rows="7"></textarea>
+    <div id="err" class="error"></div>
+  </div>
+  <div class="ctrl-card">
+    <label id="lbl_formulas"></label>
+    <div class="instructions" id="instr_cols"></div>
+    <div class="formula-box" id="instr_formulas"></div>
+  </div>
+</div>
+
+<div class="btn-row">
+  <button id="btnPlot"></button>
+  <button id="btnClear"></button>
+  <button id="btnSample"></button>
+  <button id="btnZones" style="border-color:#bbb">🎨 Χρωματισμός ζωνών</button>
+  <button id="btnLabels" style="border-color:#1a5276;background:#e8f0fb;color:#1a5276">🏷 Κωδικοί</button>
+  <button id="btnExport">⬇ PNG</button>
+  <button id="btnSVG">⬇ SVG</button>
+</div>
+
+<div class="stats-row" id="statsRow" style="display:none"></div>
+
+<div id="chart-wrap">
+  <canvas id="myChart" role="img"></canvas>
+</div>
+
+<div class="zone-desc" id="zoneDesc"></div>
+<div class="legend" id="legendBox"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+// ── TRANSLATIONS ───────────────────────────────────────────────────────────
+const T = {
+  el: {
+    title:       'Pabon Lasso — Διαδραστικό Διάγραμμα',
+    subtitle:    'Νοσοκομειακή Αποδοτικότητα · Εισάγετε δεδομένα για έως 30 μονάδες',
+    lbl_input:   'Επικόλληση δεδομένων (έως 100 μονάδες)',
+    lbl_fmt:     'Μορφή: Όνομα, Κλίνες, Ημέρες νοσηλείας, Εισιτήρια — μία μονάδα ανά γραμμή',
+    lbl_formulas:'Οδηγίες & Τύποι',
+    instr_cols:  '<b>Στήλες εισόδου (διαχωρισμός με κόμμα):</b><br>1. Όνομα μονάδας &nbsp;2. Αριθμός κλινών &nbsp;3. Ημέρες νοσηλείας/έτος &nbsp;4. Αριθμός εισιτηρίων/έτος',
+    instr_form:  '<b>Πληρότητα %</b> = Ημέρες / (Κλίνες × 365) × 100<br><b>Ρυθμός Εισροής</b> = Εισιτήρια / Κλίνες (ασθενείς/κλίνη)<br><b>ΜΔΝ</b> = Ημέρες νοσηλείας / Εισιτήρια (ημέρες)<br><b>Ακτίνες</b>: ελάχ., μέση, μέγ. ΜΔΝ από αρχή αξόνων<br><b>Ορθογώνιο</b>: περίγραμμα Μέσης Μονάδας',
+    btn_zones:   '🎨 Χρωματισμός ζωνών',
+    btn_labels:  '🏷 Κωδικοί',
+    btn_clear:   '🗑 Καθαρισμός',
+    btn_sample:  '📋 Δείγμα',
+    placeholder: 'π.χ.:\nΠ1, 250, 73000, 18000\nΠ2, 180, 38000, 11000\nΠ3, 120, 25000, 7500',
+    ax_x:        'Πληρότητα % (Ημέρες νοσηλείας / Κλίνες / 365 × 100)',
+    ax_y:        'Ρυθμός Εισροής — ασθενείς ανά κλίνη (Εισιτήρια / Κλίνες)',
+    zone_desc:   '<b>Ζώνη I</b> (κόκκινο): χαμηλή πληρότητα & χαμηλός ρυθμός &nbsp;|&nbsp; <b>Ζώνη II</b> (πορτοκαλί): χαμηλή πληρότητα, υψηλός ρυθμός &nbsp;|&nbsp; <b>Ζώνη III</b> (πράσινο): υψηλή αποδοτικότητα &nbsp;|&nbsp; <b>Ζώνη IV</b> (κίτρινο): υψηλή πληρότητα, χαμηλός ρυθμός',
+    leg_z3:      'Ζώνη III — υψηλή αποδοτικότητα',
+    leg_z1:      'Ζώνη I — χαμηλή αποδοτικότητα',
+    leg_z2:      'Ζώνη II',
+    leg_z4:      'Ζώνη IV',
+    leg_units:   'Εισαγόμενες μονάδες',
+    leg_rmin:    'Ακτίνα ελάχ. ΜΔΝ',
+    leg_rmean:   'Ακτίνα μέσης ΜΔΝ',
+    leg_rmax:    'Ακτίνα μέγ. ΜΔΝ',
+    stat_units:  'Μονάδες',
+    stat_occ:    'Μέση Πληρότητα',
+    stat_rate:   'Μέσος Ρυθμός Εισροής',
+    stat_rate2:  'ασθ./κλίνη',
+    stat_mdn:    'Μέση ΜΔΝ (ημ.)',
+    stat_z3:     'Ζώνη III',
+    stat_z1:     'Ζώνη I',
+    tt_occ:      'Πληρότητα',
+    tt_rate:     'Ρυθμός εισροής',
+    tt_mdn:      'ΜΔΝ',
+    tt_beds:     'Κλίνες',
+    tt_adm:      'Εισιτήρια',
+    tt_days:     'Ημ. νοσηλείας',
+    wm_top:      'www.flokou.gr',
+    mdn_abbr:    'ΜΔΝ',
+    mean_occ_lbl:'Μέση Πληρότητα=',
+    mean_rate_lbl:'Μέσος Ρυθμός=',
+  },
+  en: {
+    title:       'Pabon Lasso — Interactive Chart',
+    subtitle:    'Hospital Efficiency Analysis · Enter data for up to 30 units',
+    lbl_input:   'Paste data (up to 100 units)',
+    lbl_fmt:     'Format: Name, Beds, Patient-days, Admissions — one unit per line',
+    lbl_formulas:'Instructions & Formulas',
+    instr_cols:  '<b>Input columns (comma-separated):</b><br>1. Unit name &nbsp;2. Number of beds &nbsp;3. Patient-days/year &nbsp;4. Admissions/year',
+    instr_form:  '<b>Occupancy %</b> = Patient-days / (Beds × 365) × 100<br><b>Turnover rate</b> = Admissions / Beds (patients per bed)<br><b>ALOS</b> = Patient-days / Admissions (days)<br><b>Rays</b>: min, mean, max ALOS from origin<br><b>Rectangle</b>: mean unit boundary',
+    btn_zones:   '🎨 Colour zones',
+    btn_labels:  '🏷 Labels',
+    btn_clear:   '🗑 Clear',
+    btn_sample:  '📋 Sample data',
+    placeholder: 'e.g.:\nH1, 250, 73000, 18000\nH2, 180, 38000, 11000\nH3, 120, 25000, 7500',
+    ax_x:        'Occupancy % (Patient-days / Beds / 365 × 100)',
+    ax_y:        'Turnover Rate — patients per bed (Admissions / Beds)',
+    zone_desc:   '<b>Zone I</b> (red): low occupancy & low turnover &nbsp;|&nbsp; <b>Zone II</b> (orange): low occupancy, high turnover &nbsp;|&nbsp; <b>Zone III</b> (green): high efficiency &nbsp;|&nbsp; <b>Zone IV</b> (yellow): high occupancy, low turnover',
+    leg_z3:      'Zone III — high efficiency',
+    leg_z1:      'Zone I — low efficiency',
+    leg_z2:      'Zone II',
+    leg_z4:      'Zone IV',
+    leg_units:   'Input units',
+    leg_rmin:    'Min ALOS ray',
+    leg_rmean:   'Mean ALOS ray',
+    leg_rmax:    'Max ALOS ray',
+    stat_units:  'Units',
+    stat_occ:    'Mean Occupancy',
+    stat_rate:   'Mean Turnover Rate',
+    stat_rate2:  'pts/bed',
+    stat_mdn:    'Mean ALOS (days)',
+    stat_z3:     'Zone III',
+    stat_z1:     'Zone I',
+    tt_occ:      'Occupancy',
+    tt_rate:     'Turnover rate',
+    tt_mdn:      'ALOS',
+    tt_beds:     'Beds',
+    tt_adm:      'Admissions',
+    tt_days:     'Patient-days',
+    wm_top:      'www.flokou.gr',
+    mdn_abbr:    'ALOS',
+    mean_occ_lbl:'Mean Occ.=',
+    mean_rate_lbl:'Mean Rate=',
+  }
+};
+
+const SAMPLE = {
+  el: `Ν1,306,94324,20481\nΝ2,385,62076,17584\nΝ3,1019,184392,72464\nΝ4,202,24695,8392\nΝ5,223,38977,12668\nΝ6,97,17078,6252\nΝ7,89,5990,2126\nΝ8,80,5450,2003\nΝ9,163,29519,10060\nΝ10,236,47530,15995\nΝ11,556,118805,24991\nΝ12,425,114139,26579\nΝ13,212,41820,17873\nΝ14,379,85450,28283\nΝ15,187,36647,12024\nΝ16,103,12166,5140\nΝ17,120,21412,6757\nΝ18,279,44850,13882\nΝ19,167,25707,10444\nΝ20,403,85659,16648\nΝ21,121,21950,5207\nΝ22,464,91939,37823\nΝ23,157,27115,12819\nΝ24,267,44130,14247\nΝ25,656,146813,51076\nΝ26,731,162323,49010`,
+  en: `N1,306,94324,20481\nN2,385,62076,17584\nN3,1019,184392,72464\nN4,202,24695,8392\nN5,223,38977,12668\nN6,97,17078,6252\nN7,89,5990,2126\nN8,80,5450,2003\nN9,163,29519,10060\nN10,236,47530,15995\nN11,556,118805,24991\nN12,425,114139,26579\nN13,212,41820,17873\nN14,379,85450,28283\nN15,187,36647,12024\nN16,103,12166,5140\nN17,120,21412,6757\nN18,279,44850,13882\nN19,167,25707,10444\nN20,403,85659,16648\nN21,121,21950,5207\nN22,464,91939,37823\nN23,157,27115,12819\nN24,267,44130,14247\nN25,656,146813,51076\nN26,731,162323,49010`
+};
+
+let lang = 'el';
+let showZones  = false;
+let showLabels = true;
+let chartInst  = null;
+let lastUnits  = null;
+
+function setLang(l) {
+  lang = l;
+  document.getElementById('btnEl').classList.toggle('active', l==='el');
+  document.getElementById('btnEn').classList.toggle('active', l==='en');
+  applyTranslations();
+  if(lastUnits) plotChart(lastUnits); // redraw with new labels + title
+}
+
+function applyTranslations() {
+  const t = T[lang];
+  document.getElementById('ttl').textContent      = t.title;
+  document.getElementById('sub').textContent      = t.subtitle;
+  document.getElementById('lbl_input').textContent= t.lbl_input;
+  document.getElementById('lbl_fmt').textContent  = t.lbl_fmt;
+  document.getElementById('lbl_formulas').textContent = t.lbl_formulas;
+  document.getElementById('instr_cols').innerHTML = t.instr_cols;
+  document.getElementById('instr_formulas').innerHTML = t.instr_form;
+  document.getElementById('btnPlot').textContent  = t.btn_plot;
+  document.getElementById('btnClear').textContent = t.btn_clear;
+  document.getElementById('btnSample').textContent= t.btn_sample;
+  document.getElementById('btnZones').textContent  = t.btn_zones;
+  document.getElementById('btnLabels').textContent = t.btn_labels;
+  document.getElementById('dataInput').placeholder= t.placeholder;
+  document.getElementById('zoneDesc').innerHTML   = t.zone_desc;
+  document.getElementById('legendBox').innerHTML  = `
+    <span><span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:#1db954;flex-shrink:0"></span>${t.leg_z3} ●</span>
+    <span><span style="display:inline-block;width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:11px solid #e8192c;flex-shrink:0"></span>${t.leg_z1} ▲</span>
+    <span><span style="display:inline-block;width:10px;height:10px;background:#ff7f00;transform:rotate(45deg);flex-shrink:0"></span>${t.leg_z2} ◆</span>
+    <span><span style="display:inline-block;width:11px;height:11px;background:#f5c800;border:1px solid #b89600;flex-shrink:0"></span>${t.leg_z4} ■</span>
+    <span><span style="display:inline-block;width:22px;height:0;border-top:2px solid #1a7a4a"></span>${t.leg_rmin}</span>
+    <span><span style="display:inline-block;width:22px;height:0;border-top:2px dashed #1a5276"></span>${t.leg_rmean}</span>
+    <span><span style="display:inline-block;width:22px;height:0;border-top:2px solid #7d6608"></span>${t.leg_rmax}</span>
+  `;
+  document.title = t.title;
+}
+
+// ── UTILITIES ─────────────────────────────────────────────────────────────
+function mean(arr){ return arr.reduce((s,v)=>s+v,0)/arr.length; }
+
+function getZoneColor(x,y,mx,my){
+  if(x>=mx&&y>=my) return '#1db954';
+  if(x<mx &&y<my)  return '#e8192c';
+  if(x<mx &&y>=my) return '#ff7f00';
+  return '#f5c800';
+}
+
+function parseData(raw){
+  const lines=raw.trim().split('\n').filter(l=>l.trim());
+  const units=[];
+  for(let i=0;i<lines.length;i++){
+    const p=lines[i].split(/[,;\t]/).map(s=>s.trim());
+    if(p.length<4){if(i===0&&isNaN(parseFloat(p[1])))continue;throw new Error(`${lang==='el'?'Γραμμή':'Line'} ${i+1}: 4 ${lang==='el'?'στήλες':'columns'}`);}
+    const name=p[0], beds=+p[1], days=+p[2], adm=+p[3];
+    if(isNaN(beds)||isNaN(days)||isNaN(adm)) throw new Error(`${lang==='el'?'Γραμμή':'Line'} ${i+1}: ${lang==='el'?'μη έγκυρος αριθμός':'invalid number'}`);
+    if(beds<=0||adm<=0) throw new Error(`${lang==='el'?'Γραμμή':'Line'} ${i+1}: beds/admissions > 0`);
+    units.push({name,beds,days,adm,occ:(days/(beds*365))*100,rate:adm/beds,mdn:days/adm});
+  }
+  if(!units.length) throw new Error(lang==='el'?'Κενά δεδομένα':'No data found');
+  if(units.length>100) throw new Error(lang==='el'?'Μέγιστο 100 μονάδες':'Maximum 100 units');
+  return units;
+}
+
+// ── CHART ─────────────────────────────────────────────────────────────────
+function plotChart(units){
+  lastUnits = units;
+  const t = T[lang];
+  const totalDays  = units.reduce((s,u)=>s+u.days,0);
+  const totalAdm   = units.reduce((s,u)=>s+u.adm,0);
+  const totalBeds  = units.reduce((s,u)=>s+u.beds,0);
+  const meanOcc    = (totalDays / (totalBeds * 365)) * 100;  // σταθμισμένος μέσος
+  const meanRate   = totalAdm / totalBeds;                   // σταθμισμένος μέσος
+  const meanMDN    = totalDays / totalAdm;                   // σταθμισμένος μέσος
+  const minMDN   = Math.min(...units.map(u=>u.mdn));
+  const maxMDN   = Math.max(...units.map(u=>u.mdn));
+
+  const dataMaxX = Math.max(...units.map(u=>u.occ));
+  const maxX = dataMaxX > 100 ? Math.ceil(dataMaxX*1.05) : 100;
+  const maxY = Math.max(130, ...units.map(u=>u.rate*1.12));
+
+  const datasets=[];
+  [
+    // [fill, border, label, pointStyle]
+    // Ζώνη III (πράσινο, πάνω-δεξιά)  → κύκλος
+    ['#1db954','#138a3d',t.leg_z3,'circle'],
+    // Ζώνη I   (κόκκινο, κάτω-αριστερά) → τρίγωνο
+    ['#e8192c','#a50e1e',t.leg_z1,'triangle'],
+    // Ζώνη II  (πορτοκαλί, πάνω-αριστερά) → διαμάντι
+    ['#ff7f00','#cc6500',t.leg_z2,'rectRot'],
+    // Ζώνη IV  (κίτρινο, κάτω-δεξιά)   → τετράγωνο
+    ['#f5c800','#b89600',t.leg_z4,'rect'],
+  ].forEach(([fill,border,lbl,shape])=>{
+    const pts=units.filter(u=>getZoneColor(u.occ,u.rate,meanOcc,meanRate)===fill)
+      .map(u=>({x:u.occ,y:u.rate,name:u.name,mdn:u.mdn,beds:u.beds,adm:u.adm,days:u.days}));
+    if(pts.length) datasets.push({label:lbl,data:pts,backgroundColor:fill,borderColor:border,borderWidth:1.5,pointRadius:6,pointStyle:shape,pointHoverRadius:9,showLine:false});
+  });
+
+  if(chartInst) chartInst.destroy();
+
+  // Custom fixed tooltip div (πάνω αριστερά)
+  let ttDiv = document.getElementById('_tt');
+  if(!ttDiv){
+    ttDiv = document.createElement('div');
+    ttDiv.id = '_tt';
+    ttDiv.style.cssText = 'position:absolute;top:8px;left:8px;background:#fff;border:1px solid #ccc;border-radius:8px;padding:10px 13px;font-size:12px;font-family:Arial,sans-serif;line-height:1.7;box-shadow:0 2px 8px rgba(0,0,0,0.15);pointer-events:none;display:none;min-width:180px;z-index:10;';
+    document.getElementById('chart-wrap').appendChild(ttDiv);
+  }
+
+  chartInst=new Chart(document.getElementById('myChart'),{
+    type:'scatter',
+    data:{datasets},
+    options:{
+      responsive:true,maintainAspectRatio:false,animation:{duration:700},
+      plugins:{
+        legend:{display:false},
+        title:{
+          display:true,
+          text:t.title,
+          font:{size:15,weight:'bold'},
+          color:'#222',
+          padding:{bottom:10}
+        },
+        tooltip:{
+          enabled:false,  // απενεργοποιούμε το built-in tooltip
+          external(context){
+            const tt = context.tooltip;
+            if(tt.opacity===0){ ttDiv.style.display='none'; return; }
+            const d = tt.dataPoints?.[0]?.raw;
+            if(!d){ ttDiv.style.display='none'; return; }
+            const u = units.find(u=>Math.abs(u.occ-d.x)<0.001&&Math.abs(u.rate-d.y)<0.001);
+            if(!u){ ttDiv.style.display='none'; return; }
+            const zc = getZoneColor(u.occ,u.rate,meanOcc,meanRate);
+            const zName = {
+              '#1db954': t.leg_z3,
+              '#e8192c': t.leg_z1,
+              '#ff7f00': t.leg_z2,
+              '#f5c800': t.leg_z4
+            }[zc] || '';
+            ttDiv.style.borderLeftColor = zc;
+            ttDiv.style.borderLeftWidth = '4px';
+            ttDiv.innerHTML = `
+              <div style="font-weight:700;font-size:13px;margin-bottom:5px;color:#111">🏥 ${u.name}</div>
+              <div style="color:#888;font-size:11px;margin-bottom:6px">${zName}</div>
+              <table style="border-collapse:collapse;width:100%">
+                <tr><td style="color:#666;padding:1px 8px 1px 0">${t.tt_occ}</td><td style="font-weight:600;text-align:right">${u.occ.toFixed(1)}%</td></tr>
+                <tr><td style="color:#666;padding:1px 8px 1px 0">${t.tt_rate}</td><td style="font-weight:600;text-align:right">${u.rate.toFixed(2)} ${t.stat_rate2}</td></tr>
+                <tr><td style="color:#666;padding:1px 8px 1px 0">${t.tt_mdn}</td><td style="font-weight:600;text-align:right">${u.mdn.toFixed(1)} ${lang==='el'?'ημ.':'days'}</td></tr>
+                <tr><td style="color:#666;padding:1px 8px 1px 0">${t.tt_beds}</td><td style="font-weight:600;text-align:right">${u.beds.toLocaleString()}</td></tr>
+                <tr><td style="color:#666;padding:1px 8px 1px 0">${t.tt_adm}</td><td style="font-weight:600;text-align:right">${u.adm.toLocaleString()}</td></tr>
+                <tr><td style="color:#666;padding:1px 8px 1px 0">${t.tt_days}</td><td style="font-weight:600;text-align:right">${u.days.toLocaleString()}</td></tr>
+              </table>`;
+            ttDiv.style.display = 'block';
+          }
+        }
+      },
+      scales:{
+        x:{
+          title:{display:true,text:t.ax_x,color:'#555',font:{size:12}},
+          min:0,max:maxX,
+          ticks:{color:'#555',callback:v=>v.toFixed(0)+'%'},
+          grid:{color:'rgba(0,0,0,0.07)'}
+        },
+        y:{
+          title:{display:true,text:t.ax_y,color:'#555',font:{size:12}},
+          min:0,max:maxY,
+          ticks:{color:'#555'},
+          grid:{color:'rgba(0,0,0,0.07)'}
+        }
+      }
+    },
+    plugins:[{
+      id:'pabonOverlays',
+      afterDraw(chart){
+        const{ctx,scales:{x,y}}=chart;
+        const toX=v=>x.getPixelForValue(v);
+        const toY=v=>y.getPixelForValue(v);
+        ctx.save();
+
+        // ── Χρωματισμός ζωνών (toggle) ────────────────────────────
+        if(showZones){
+          const px=toX(meanOcc), py=toY(meanRate);
+          const x0=toX(0), y0=toY(0);
+          const xR=toX(maxX), yT=toY(maxY);
+          // Ζώνη I: κάτω-αριστερά (x<meanOcc, y<meanRate) — κόκκινο
+          ctx.fillStyle='rgba(232,25,44,0.10)';
+          ctx.fillRect(x0, py, px-x0, y0-py);
+          // Ζώνη II: πάνω-αριστερά (x<meanOcc, y>=meanRate) — πορτοκαλί
+          ctx.fillStyle='rgba(255,127,0,0.10)';
+          ctx.fillRect(x0, yT, px-x0, py-yT);
+          // Ζώνη III: πάνω-δεξιά (x>=meanOcc, y>=meanRate) — πράσινο
+          ctx.fillStyle='rgba(29,185,84,0.10)';
+          ctx.fillRect(px, yT, xR-px, py-yT);
+          // Ζώνη IV: κάτω-δεξιά (x>=meanOcc, y<meanRate) — κίτρινο
+          ctx.fillStyle='rgba(245,200,0,0.15)';
+          ctx.fillRect(px, py, xR-px, y0-py);
+        }
+
+        // ── 3 Ακτίνες ΜΔΝ ────────────────────────────────────────
+        const drawRay=(mdn,color,dash,lbl)=>{
+          const sl=3.65/mdn;
+          const yAtMaxX=sl*maxX;
+          let ex,ey;
+          if(yAtMaxX<=maxY){ex=maxX;ey=yAtMaxX;}
+          else{ey=maxY;ex=maxY/sl;}
+          ctx.beginPath();ctx.setLineDash(dash);
+          ctx.strokeStyle=color;ctx.lineWidth=1.8;
+          ctx.moveTo(toX(0),toY(0));ctx.lineTo(toX(ex),toY(ey));ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle=color;ctx.font='bold 10px Arial';
+          const epx=toX(ex),epy=toY(ey);
+          // Πάντα εσωτερικά: αν χτυπά δεξί άκρο → text-anchor right, offset -5
+          // αν χτυπά πάνω άκρο → text-anchor left, offset +5 από το σημείο
+          if(yAtMaxX<=maxY){
+            ctx.textAlign='right';
+            ctx.fillText(lbl, epx-5, epy-5);
+          } else {
+            ctx.textAlign='left';
+            ctx.fillText(lbl, epx+5, epy+12);
+          }
+        };
+        drawRay(minMDN,'#1a7a4a',[],      `${t.mdn_abbr}=${minMDN.toFixed(1)}`);
+        drawRay(meanMDN,'#1a5276',[8,4],  `${t.mdn_abbr}=${meanMDN.toFixed(1)}`);
+        drawRay(maxMDN,'#7d6608',[],      `${t.mdn_abbr}=${maxMDN.toFixed(1)}`);
+
+        // ── Διακεκομμένοι άξονες Μέσης Μονάδας ───────────────────
+        const px=toX(meanOcc),py=toY(meanRate);
+        ctx.setLineDash([7,5]);
+        ctx.strokeStyle='rgba(30,100,200,0.55)';ctx.lineWidth=1.5;
+        ctx.beginPath();ctx.moveTo(px,y.top);ctx.lineTo(px,y.bottom);ctx.stroke();
+        ctx.beginPath();ctx.moveTo(x.left,py);ctx.lineTo(x.right,py);ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Τιμές εσωτερικά, δίπλα στους διακεκομμένους άξονες
+        ctx.fillStyle='rgba(30,100,200,0.9)';ctx.font='bold 11px Arial';
+        // Κατακόρυφος: τιμή πληρότητας → δεξιά του διακεκομμένου, κοντά στον οριζόντιο άξονα
+        ctx.textAlign='left';
+        ctx.fillText(meanOcc.toFixed(1)+'%', px+4, y.bottom-6);
+        // Οριζόντιος: τιμή ρυθμού → πάνω από τον άξονα, αριστερά
+        ctx.textAlign='left';
+        ctx.fillText(meanRate.toFixed(2), x.left+6, py-5);
+
+        // ── Ορθογώνιο ─────────────────────────────────────────────
+        ctx.strokeStyle='rgba(30,100,200,0.45)';ctx.lineWidth=1;
+        ctx.setLineDash([3,3]);
+        ctx.strokeRect(toX(0), py, px-toX(0), toY(0)-py);
+        ctx.setLineDash([]);
+
+        // ── Υδατογράφημα κάτω δεξιά ───────────────────────────────
+        ctx.font='11px Arial';ctx.fillStyle='rgba(80,80,80,0.45)';
+        ctx.textAlign='right';
+        ctx.fillText(t.wm_top, x.right-6, y.bottom-6);
+
+        // ── Υδατογράφημα πάνω αριστερά (κάθετο) ──────────────────
+        // Το κείμενο τελειώνει (text-anchor='end') στο y.top → δηλ. το τελευταίο γράμμα
+        // είναι στο y.top και το κείμενο εκτείνεται προς τα κάτω (αυξάνον y)
+        ctx.save();
+        ctx.font='11px Arial';ctx.fillStyle='rgba(80,80,80,0.45)';
+        ctx.textAlign='end';
+        const wmX = x.left+13;
+        ctx.translate(wmX, y.top);
+        ctx.rotate(-Math.PI/2);
+        ctx.fillText(t.wm_top, 0, 0);
+        ctx.restore();
+
+        ctx.restore();
+      }
+    },{
+      id:'unitLabels',
+      afterDraw(chart){
+        if(!showLabels) return;
+        const{ctx,scales:{x,y}}=chart;
+        ctx.save();
+        ctx.font='bold 11px Arial';ctx.fillStyle='#111';ctx.textAlign='center';
+        units.forEach(u=>{
+          ctx.fillText(u.name, x.getPixelForValue(u.occ), y.getPixelForValue(u.rate)-9);
+        });
+        ctx.restore();
+      }
+    }]
+  });
+
+  // Stats cards
+  const zone3=units.filter(u=>getZoneColor(u.occ,u.rate,meanOcc,meanRate)==='#1db954').length;
+  const zone1=units.filter(u=>getZoneColor(u.occ,u.rate,meanOcc,meanRate)==='#e8192c').length;
+  const sr=document.getElementById('statsRow');
+  sr.style.display='flex';
+  sr.innerHTML=`
+    <div class="stat"><div class="val">${units.length}</div><div class="lbl">${t.stat_units}</div></div>
+    <div class="stat"><div class="val">${meanOcc.toFixed(1)}%</div><div class="lbl">${t.stat_occ}</div></div>
+    <div class="stat"><div class="val">${meanRate.toFixed(2)}</div><div class="lbl">${t.stat_rate}<br><small style="color:#999">${t.stat_rate2}</small></div></div>
+    <div class="stat"><div class="val">${meanMDN.toFixed(1)}</div><div class="lbl">${t.stat_mdn}<br><small style="color:#999">min ${minMDN.toFixed(1)} · max ${maxMDN.toFixed(1)}</small></div></div>
+    <div class="stat"><div class="val" style="color:#1db954">${zone3}</div><div class="lbl">${t.stat_z3}</div></div>
+    <div class="stat"><div class="val" style="color:#e8192c">${zone1}</div><div class="lbl">${t.stat_z1}</div></div>
+  `;
+}
+
+// ── SVG EXPORT ────────────────────────────────────────────────────────────
+function exportSVG(){
+  if(!chartInst||!lastUnits) return '';
+  const t=T[lang];
+  const sc=chartInst.scales, xa=sc.x, ya=sc.y;
+  const W=chartInst.width, H=chartInst.height;
+  const L=xa.left,R=xa.right,Top=ya.top,B=ya.bottom;
+  const tx=v=>xa.getPixelForValue(v);
+  const ty=v=>ya.getPixelForValue(v);
+  const units=lastUnits;
+  const _td=units.reduce((s,u)=>s+u.days,0);
+  const _ta=units.reduce((s,u)=>s+u.adm,0);
+  const _tb=units.reduce((s,u)=>s+u.beds,0);
+  const meanOcc  = (_td / (_tb * 365)) * 100;
+  const meanRate = _ta / _tb;
+  const meanMDN  = _td / _ta;
+  const minMDN  =Math.min(...units.map(u=>u.mdn));
+  const maxMDN  =Math.max(...units.map(u=>u.mdn));
+  const dataMaxX=Math.max(...units.map(u=>u.occ));
+  const maxX=dataMaxX>100?Math.ceil(dataMaxX*1.05):100;
+  const maxY=Math.max(130,...units.map(u=>u.rate*1.12));
+
+  let s=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" font-family="Arial,sans-serif">\n`;
+  s+=`<rect width="${W}" height="${H}" fill="white"/>\n`;
+
+  // Zone background fills (αν είναι ενεργοποιημένο το toggle)
+  if(showZones){
+    const px=tx(meanOcc), py=ty(meanRate);
+    const x0=tx(0), y0=ty(0), xR=tx(maxX), yT=ty(maxY);
+    // Ζώνη I: κάτω-αριστερά — κόκκινο
+    s+=`<rect x="${x0}" y="${py}" width="${px-x0}" height="${y0-py}" fill="rgba(232,25,44,0.10)"/>\n`;
+    // Ζώνη II: πάνω-αριστερά — πορτοκαλί
+    s+=`<rect x="${x0}" y="${yT}" width="${px-x0}" height="${py-yT}" fill="rgba(255,127,0,0.10)"/>\n`;
+    // Ζώνη III: πάνω-δεξιά — πράσινο
+    s+=`<rect x="${px}" y="${yT}" width="${xR-px}" height="${py-yT}" fill="rgba(29,185,84,0.10)"/>\n`;
+    // Ζώνη IV: κάτω-δεξιά — κίτρινο
+    s+=`<rect x="${px}" y="${py}" width="${xR-px}" height="${y0-py}" fill="rgba(245,200,0,0.15)"/>\n`;
+  }
+
+  // Grid
+  xa.ticks.forEach(tk=>{const p=tx(tk.value);s+=`<line x1="${p}" y1="${Top}" x2="${p}" y2="${B}" stroke="rgba(0,0,0,0.07)" stroke-width="1"/>\n`;});
+  ya.ticks.forEach(tk=>{const p=ty(tk.value);s+=`<line x1="${L}" y1="${p}" x2="${R}" y2="${p}" stroke="rgba(0,0,0,0.07)" stroke-width="1"/>\n`;});
+
+  // Axes
+  s+=`<line x1="${L}" y1="${B}" x2="${R}" y2="${B}" stroke="#333" stroke-width="1.5"/>\n`;
+  s+=`<line x1="${L}" y1="${Top}" x2="${L}" y2="${B}" stroke="#333" stroke-width="1.5"/>\n`;
+
+  // Tick labels
+  s+=`<g font-size="11" fill="#555" text-anchor="middle">`;
+  xa.ticks.forEach(tk=>{s+=`<text x="${tx(tk.value)}" y="${B+16}">${tk.value.toFixed(0)}%</text>`;});
+  s+=`</g>\n`;
+  s+=`<g font-size="11" fill="#555" text-anchor="end">`;
+  ya.ticks.forEach(tk=>{s+=`<text x="${L-5}" y="${ty(tk.value)+4}">${tk.value.toFixed(0)}</text>`;});
+  s+=`</g>\n`;
+
+  // Axis titles
+  s+=`<text x="${L+(R-L)/2}" y="${H-4}" font-size="12" fill="#555" text-anchor="middle">${t.ax_x}</text>\n`;
+  s+=`<g transform="translate(13,${Top+(B-Top)/2}) rotate(-90)"><text font-size="12" fill="#555" text-anchor="middle">${t.ax_y}</text></g>\n`;
+
+  // Chart title — πάνω από την περιοχή σχεδίασης
+  s+=`<text x="${L+(R-L)/2}" y="${Top-8}" font-size="14" font-weight="bold" fill="#222" text-anchor="middle">${t.title}</text>\n`;
+
+  // Rays
+  const svgRay=(mdn,color,dash,lbl)=>{
+    const sl=3.65/mdn, yAtMaxX=sl*maxX;
+    let ex,ey;
+    if(yAtMaxX<=maxY){ex=maxX;ey=yAtMaxX;}else{ey=maxY;ex=maxY/sl;}
+    const da=dash?`stroke-dasharray="${dash}"`:'';
+    s+=`<line x1="${tx(0)}" y1="${ty(0)}" x2="${tx(ex)}" y2="${ty(ey)}" stroke="${color}" stroke-width="1.8" ${da}/>\n`;
+    // Πάντα εσωτερικά
+    if(yAtMaxX<=maxY){
+      s+=`<text x="${tx(ex)-5}" y="${ty(ey)-5}" font-size="10" font-weight="bold" fill="${color}" text-anchor="end">${lbl}</text>\n`;
+    } else {
+      s+=`<text x="${tx(ex)+5}" y="${ty(ey)+12}" font-size="10" font-weight="bold" fill="${color}" text-anchor="start">${lbl}</text>\n`;
+    }
+  };
+  svgRay(minMDN, '#1a7a4a','',    `${t.mdn_abbr}=${minMDN.toFixed(1)}`);
+  svgRay(meanMDN,'#1a5276','8 4', `${t.mdn_abbr}=${meanMDN.toFixed(1)}`);
+  svgRay(maxMDN, '#7d6608','',    `${t.mdn_abbr}=${maxMDN.toFixed(1)}`);
+
+  // Mean unit axes
+  const px=tx(meanOcc),py=ty(meanRate);
+  s+=`<line x1="${px}" y1="${Top}" x2="${px}" y2="${B}" stroke="rgba(30,100,200,0.55)" stroke-width="1.5" stroke-dasharray="7 5"/>\n`;
+  s+=`<line x1="${L}" y1="${py}" x2="${R}" y2="${py}" stroke="rgba(30,100,200,0.55)" stroke-width="1.5" stroke-dasharray="7 5"/>\n`;
+  // Τιμές εσωτερικά δίπλα στους άξονες
+  s+=`<text x="${px+4}" y="${B-6}" font-size="11" font-weight="bold" fill="rgba(20,80,180,0.9)" text-anchor="start">${meanOcc.toFixed(1)}%</text>\n`;
+  s+=`<text x="${L+6}" y="${py-5}" font-size="11" font-weight="bold" fill="rgba(20,80,180,0.9)" text-anchor="start">${meanRate.toFixed(2)}</text>\n`;
+
+  // Rectangle
+  s+=`<rect x="${tx(0)}" y="${py}" width="${px-tx(0)}" height="${ty(0)-py}" fill="none" stroke="rgba(30,100,200,0.35)" stroke-width="1" stroke-dasharray="4 4"/>\n`;
+
+  // Data points — διαφορετικό σχήμα ανά ζώνη
+  // Z3=#1db954 → κύκλος, Z1=#e8192c → τρίγωνο, Z2=#ff7f00 → διαμάντι, Z4=#f5c800 → τετράγωνο
+  units.forEach(u=>{
+    const c=getZoneColor(u.occ,u.rate,meanOcc,meanRate);
+    const ux=tx(u.occ), uy=ty(u.rate), r=6;
+    const bc = c.replace('#',''); // border color = fill (darker handled by stroke)
+    const darker = {'1db954':'138a3d','e8192c':'a50e1e','ff7f00':'cc6500','f5c800':'b89600'}[bc] || bc;
+    if(c==='#1db954'){
+      // κύκλος
+      s+=`<circle cx="${ux}" cy="${uy}" r="${r}" fill="${c}" stroke="#${darker}" stroke-width="1.5"/>\n`;
+    } else if(c==='#e8192c'){
+      // τρίγωνο (ισόπλευρο, κορυφή πάνω)
+      const h=r*1.8;
+      s+=`<polygon points="${ux},${uy-h} ${ux-r*1.1},${uy+h*0.5} ${ux+r*1.1},${uy+h*0.5}" fill="${c}" stroke="#${darker}" stroke-width="1.5"/>\n`;
+    } else if(c==='#ff7f00'){
+      // διαμάντι (τετράγωνο 45°)
+      s+=`<rect x="${ux-r}" y="${uy-r}" width="${r*2}" height="${r*2}" transform="rotate(45,${ux},${uy})" fill="${c}" stroke="#${darker}" stroke-width="1.5"/>\n`;
+    } else {
+      // τετράγωνο
+      s+=`<rect x="${ux-r}" y="${uy-r}" width="${r*2}" height="${r*2}" fill="${c}" stroke="#${darker}" stroke-width="1.5"/>\n`;
+    }
+    if(showLabels) s+=`<text x="${ux}" y="${uy-r-5}" font-size="11" font-weight="bold" fill="#111" text-anchor="middle">${u.name}</text>\n`;
+  });
+
+  // Watermark bottom-right
+  s+=`<text x="${R-6}" y="${B-6}" font-size="11" fill="rgba(80,80,80,0.45)" text-anchor="end">${t.wm_top}</text>\n`;
+  // Watermark top-left vertical
+  s+=`<text x="${L+13}" y="${Top}" font-size="11" fill="rgba(80,80,80,0.45)" text-anchor="end" transform="rotate(-90,${L+13},${Top})">${t.wm_top}</text>\n`;
+
+  s+=`</svg>`;
+  return s;
+}
+
+// ── EVENT HANDLERS ────────────────────────────────────────────────────────
+document.getElementById('btnPlot').addEventListener('click',()=>{
+  const err=document.getElementById('err'); err.textContent='';
+  try{plotChart(parseData(document.getElementById('dataInput').value));}
+  catch(e){err.textContent='⚠ '+e.message;}
+});
+document.getElementById('btnClear').addEventListener('click',()=>{
+  document.getElementById('dataInput').value='';
+  document.getElementById('err').textContent='';
+  document.getElementById('statsRow').style.display='none';
+  lastUnits=null;
+  if(chartInst){chartInst.destroy();chartInst=null;}
+});
+document.getElementById('btnSample').addEventListener('click',()=>{
+  document.getElementById('dataInput').value=SAMPLE[lang];
+  document.getElementById('err').textContent='';
+});
+document.getElementById('btnLabels').addEventListener('click',()=>{
+  showLabels = !showLabels;
+  const btn = document.getElementById('btnLabels');
+  btn.style.background  = showLabels ? '#e8f0fb' : '';
+  btn.style.borderColor = showLabels ? '#1a5276' : '#bbb';
+  btn.style.color       = showLabels ? '#1a5276' : '';
+  if(chartInst) chartInst.update();
+});
+document.getElementById('btnZones').addEventListener('click',()=>{
+  showZones = !showZones;
+  const btn = document.getElementById('btnZones');
+  btn.style.background  = showZones ? '#e8f5e9' : '';
+  btn.style.borderColor = showZones ? '#1db954' : '';
+  btn.style.color       = showZones ? '#138a3d' : '';
+  if(chartInst) chartInst.update();
+});
+document.getElementById('btnExport').addEventListener('click',()=>{
+  if(!chartInst){return;}
+  const canvas = document.getElementById('myChart');
+  const a = document.createElement('a');
+  a.href = canvas.toDataURL('image/png');
+  const _now=new Date(), _ts=`${_now.getFullYear()}${String(_now.getMonth()+1).padStart(2,'0')}${String(_now.getDate()).padStart(2,'0')}_${String(_now.getHours()).padStart(2,'0')}${String(_now.getMinutes()).padStart(2,'0')}`;
+  a.download = `pabon_lasso_a.flokou_${_ts}.png`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+});
+document.getElementById('btnSVG').addEventListener('click',()=>{
+  if(!chartInst){return;}
+  const svgStr = exportSVG();
+  // data: URI αντί blob URL (λειτουργεί παντού χωρίς Content Security Policy issues)
+  const b64 = btoa(unescape(encodeURIComponent(svgStr)));
+  const a = document.createElement('a');
+  a.href = 'data:image/svg+xml;base64,' + b64;
+  const _now2=new Date(), _ts2=`${_now2.getFullYear()}${String(_now2.getMonth()+1).padStart(2,'0')}${String(_now2.getDate()).padStart(2,'0')}_${String(_now2.getHours()).padStart(2,'0')}${String(_now2.getMinutes()).padStart(2,'0')}`;
+  a.download = `pabon_lasso_a.flokou_${_ts2}.svg`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+});
+
+// Init
+applyTranslations();
+document.getElementById('btnSample').click();
+document.getElementById('btnPlot').click();
+</script>
+</body>
+</html>
